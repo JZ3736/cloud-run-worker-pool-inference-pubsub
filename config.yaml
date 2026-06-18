@@ -1,0 +1,23 @@
+apiVersion: run.googleapis.com/v1
+kind: WorkerPool
+metadata:
+  name: gpu-queue-worker
+  annotations:
+    run.googleapis.com/region: europe-west1
+spec:
+  template:
+    metadata:
+      annotations:
+        run.googleapis.com/gpu-zonal-redundancy-disabled: 'true'
+    spec:
+      containers:
+      - image: docker.io/pytorch/pytorch:2.2.0-cuda12.1-cudnn8-runtime
+        command: ["python3"]
+        args: ["src/main.py"]
+        resources:
+          limits:
+            cpu: "4"
+            memory: "16Gi"
+            nvidia.com/gpu: "1"
+      nodeSelector:
+        run.googleapis.com/accelerator: nvidia-l4
