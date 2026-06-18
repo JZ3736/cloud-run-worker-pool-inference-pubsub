@@ -2,28 +2,18 @@
 
 A production-grade, highly available asynchronous AI model inference pipeline. The architecture utilizes Google Cloud Run Worker Pools to host an NVIDIA L4 GPU-accelerated PyTorch container that consumes calculation tasks from a decoupled Google Cloud Pub/Sub queue using the **Competing Consumers Pattern**.
 
-## Architecture Overview
+## Architecture Pipeline Flow
 
-The design separates ingestion from heavy execution. This decouples user-facing web layers from long-running GPU operations, allowing heavy parallel calculations to fail or scale smoothly without interrupting user traffic.
-┌───────────────────────────────┐
-              │   Inference Request Publisher │
-              └───────────────┬───────────────┘
-                              │ (HTTP POST)
-                              ▼
-              ┌───────────────────────────────┐
-              │  Cloud Pub/Sub Topic/Sub Queue│
-              └───────────────┬───────────────┘
-                              │
-     ┌────────────────────────┴────────────────────────┐
-     │ (Long Polling Pull)                             │ (Long Polling Pull)
-     ▼                                                 ▼
-┌───────────────────────────────┐                 ┌───────────────────────────────┐
-│     Cloud Run Worker Pool     │                 │     Cloud Run Worker Pool     │
-│       [Region A: Europe]      │                 │        [Region B: US]         │
-│  ┌─────────────────────────┐  │                 │  ┌─────────────────────────┐  │
-│  │     NVIDIA L4 GPU       │  │                 │  │     NVIDIA L4 GPU       │  │
-│  └─────────────────────────┘  │                 │  └─────────────────────────┘  │
-└───────────────────────────────┘                 └───────────────────────────────┘
+| Component Tier | Core Infrastructure | Traffic Type | Action Description |
+| :--- | :--- | :--- | :--- |
+| **1. Ingestion** | `Inference Request Publisher` | Outbound HTTP POST | Client application pushes JSON matrix data into the cloud endpoint. |
+| **2. Queue Broker** | `Cloud Pub/Sub Queue Topic` | Distributed Storage | Holds raw messages safely; buffers spikes without letting workers choke. |
+| **3. Distribution** | `Competing Consumer Link` | Outbound Long Polling | Global regional workers watch the same queue and dynamically split work. |
+| **4. Processing (EU)** | `Cloud Run Pool (europe-west1)` | Hardware Dedicated | Handles inference tasks using an isolated **NVIDIA L4 GPU**. |
+| **5. Processing (US)** | `Cloud Run Pool (us-central1)` | Hardware Dedicated | Backup/Parallel engine processing concurrent payloads on an **NVIDIA L4 GPU**. |
+
+---
+
 ### Core Pipeline Components
 
 1. **Google Cloud Pub/Sub (`inference-requests` Topic & Sub)**: Serves as the distributed message broker database. It securely holds incoming inference matrices. Messages are never dropped until a worker pool confirms execution.
